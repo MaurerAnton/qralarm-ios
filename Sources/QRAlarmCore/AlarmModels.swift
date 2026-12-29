@@ -65,7 +65,7 @@ public struct Code: Equatable, Hashable, Codable, Identifiable, Sendable {
 // MARK: - Alarm
 
 public struct Alarm: Equatable, Hashable, Codable, Identifiable, Sendable {
-    public let alarmId: Int64
+    public var alarmId: Int64
     public var alarmHourOfDay: Int
     public var alarmMinute: Int
     public var isAlarmEnabled: Bool
