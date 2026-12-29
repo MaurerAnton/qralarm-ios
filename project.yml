@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: GPL-3.0-only
+name: QRAlarm
+options:
+  bundleIdPrefix: com.maureranton
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_TESTABILITY: YES
+    GENERATE_INFOPLIST_FILE: NO
+targets:
+  QRAlarmCore:
+    type: library.static
+    platform: iOS
+    sources:
+      - path: Sources/QRAlarmCore
+    settings:
+      base:
+        PRODUCT_MODULE_NAME: QRAlarmCore
+        DEFINES_MODULE: YES
+
+  QRAlarm:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/QRAlarmApp
+      - path: Resources
+        optional: true
+    dependencies:
+      - target: QRAlarmCore
+    info:
+      path: Config/Info.plist
+      properties:
+        CFBundleDisplayName: QRAlarm
+        CFBundleShortVersionString: "2.11.10"
+        CFBundleVersion: "99"
+        LSRequiresIPhoneOS: true
+        NSCameraUsageDescription: QRAlarm uses the camera to scan QR codes and barcodes to disable ringing alarms and assign codes to alarms.
+        NSPhotoLibraryUsageDescription: QRAlarm accesses photos to import custom alarm sounds or pick QR images to decode.
+        UIBackgroundModes:
+          - audio
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.maureranton.qralarm
+        PRODUCT_NAME: QRAlarm
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_FILE: Config/Info.plist
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+
+  QRAlarmTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/QRAlarmTests
+    dependencies:
+      - target: QRAlarmCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.maureranton.qralarm.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+  QRAlarmUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests/QRAlarmUITests
+    dependencies:
+      - target: QRAlarm
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.maureranton.qralarm.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: QRAlarm
+
+schemes:
+  QRAlarm:
+    build:
+      targets:
+        QRAlarmCore: all
+        QRAlarm: all
+        QRAlarmTests: [test]
+        QRAlarmUITests: [test]
+    test:
+      gatherCoverageData: true
+      targets:
+        - name: QRAlarmTests
+        - name: QRAlarmUITests
