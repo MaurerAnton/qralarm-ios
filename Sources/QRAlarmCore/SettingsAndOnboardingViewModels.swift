@@ -88,7 +88,11 @@ public final class MainViewModel {
 
         userDataRepository.themePublisher
             .sink { [weak self] theme in
-                self?.stateBox.update { $0.theme = theme }
+                self?.stateBox.update { current in
+                    var next = current
+                    next.theme = theme
+                    return next
+                }
             }
             .store(in: &cancellables)
     }
@@ -126,19 +130,31 @@ public final class MainViewModel {
             cancellables.removeAll()
             userDataRepository.themePublisher
                 .sink { [weak self] theme in
-                    self?.stateBox.update { $0.theme = theme }
+                    self?.stateBox.update { current in
+                        var next = current
+                        next.theme = theme
+                        return next
+                    }
                 }
                 .store(in: &cancellables)
 
         case .onOnboardingFinished:
             userDataRepository.setIntroductionFinished(finished: true)
-            stateBox.update { $0.isIntroductionFinished = true }
+            stateBox.update { current in
+                var next = current
+                next.isIntroductionFinished = true
+                return next
+            }
 
         case .onWhatsNewDialogDismissed:
             userDataRepository.setWhatsNewLastShownVersionCode(
                 versionCode: AlarmConstants.whatsNewVersionCode
             )
-            stateBox.update { $0.isWhatsNewDialogVisible = false }
+            stateBox.update { current in
+                var next = current
+                next.isWhatsNewDialogVisible = false
+                return next
+            }
         }
     }
 }
@@ -173,7 +189,11 @@ public final class OptimizationViewModel {
         self.userDataRepository = userDataRepository
         self.checkBatteryOptimization = checkBatteryOptimization
 
-        stateBox.update { $0.shouldDelayInstructionsTransitions = !isLaunchedFromMenu }
+        stateBox.update { current in
+            var next = current
+            next.shouldDelayInstructionsTransitions = !isLaunchedFromMenu
+            return next
+        }
 
         if userDataRepository.optimizationGuideState == .shouldBeSeen {
             userDataRepository.setOptimizationGuideState(state: .hasBeenSeen)
@@ -186,7 +206,11 @@ public final class OptimizationViewModel {
     }
 
     private func refreshInternal() {
-        stateBox.update { $0.isIgnoringBatteryOptimizations = checkBatteryOptimization() }
+        stateBox.update { current in
+            var next = current
+            next.isIgnoringBatteryOptimizations = checkBatteryOptimization()
+            return next
+        }
     }
 
     public func onEvent(_ event: OptimizationScreenUserEvent) {
@@ -200,13 +224,25 @@ public final class OptimizationViewModel {
 // MARK: - EmergencySettingsViewModel
 
 public struct EmergencySettingsScreenState: Equatable {
-    public var availableSliderRanges: [ClosedRange<Int>] = AlarmConstants.emergencyAvailableSliderRanges
-    public var selectedSliderRangeIndex: Int = 2
-    public var availableRequiredMatches: [Int] = AlarmConstants.emergencyAvailableRequiredMatches
-    public var selectedRequiredMatchesIndex: Int = 2
-    public var isDisableRepeatingAlarmsEnabled: Bool = true
+    public var availableSliderRanges: [ClosedRange<Int>]
+    public var selectedSliderRangeIndex: Int
+    public var availableRequiredMatches: [Int]
+    public var selectedRequiredMatchesIndex: Int
+    public var isDisableRepeatingAlarmsEnabled: Bool
 
-    public init() {}
+    public init(
+        availableSliderRanges: [ClosedRange<Int>] = AlarmConstants.emergencyAvailableSliderRanges,
+        selectedSliderRangeIndex: Int = 2,
+        availableRequiredMatches: [Int] = AlarmConstants.emergencyAvailableRequiredMatches,
+        selectedRequiredMatchesIndex: Int = 2,
+        isDisableRepeatingAlarmsEnabled: Bool = true
+    ) {
+        self.availableSliderRanges = availableSliderRanges
+        self.selectedSliderRangeIndex = selectedSliderRangeIndex
+        self.availableRequiredMatches = availableRequiredMatches
+        self.selectedRequiredMatchesIndex = selectedRequiredMatchesIndex
+        self.isDisableRepeatingAlarmsEnabled = isDisableRepeatingAlarmsEnabled
+    }
 }
 
 public enum EmergencySettingsScreenUserEvent: Equatable {
@@ -250,17 +286,29 @@ public final class EmergencySettingsViewModel {
             let ranges = AlarmConstants.emergencyAvailableSliderRanges
             guard ranges.indices.contains(index) else { return }
             userDataRepository.setEmergencySliderRange(range: ranges[index])
-            stateBox.update { $0.selectedSliderRangeIndex = index }
+            stateBox.update { current in
+                var next = current
+                next.selectedSliderRangeIndex = index
+                return next
+            }
 
         case .requiredMatchesSelected(let index):
             let matches = AlarmConstants.emergencyAvailableRequiredMatches
             guard matches.indices.contains(index) else { return }
             userDataRepository.setEmergencyRequiredMatches(matches: matches[index])
-            stateBox.update { $0.selectedRequiredMatchesIndex = index }
+            stateBox.update { current in
+                var next = current
+                next.selectedRequiredMatchesIndex = index
+                return next
+            }
 
         case .disableRepeatingAlarmsEnabledChanged(let enabled):
             userDataRepository.setEmergencyDisableRepeatingAlarms(disable: enabled)
-            stateBox.update { $0.isDisableRepeatingAlarmsEnabled = enabled }
+            stateBox.update { current in
+                var next = current
+                next.isDisableRepeatingAlarmsEnabled = enabled
+                return next
+            }
         }
     }
 }
@@ -334,15 +382,27 @@ public final class CodesManagementViewModel {
         switch event {
         case .pickExistingCodeAsDefaultClicked:
             if !state.otherCodes.isEmpty {
-                stateBox.update { $0.isPickingDefault = true }
+                stateBox.update { current in
+                    var next = current
+                    next.isPickingDefault = true
+                    return next
+                }
             }
 
         case .cancelPickingCodeClicked:
-            stateBox.update { $0.isPickingDefault = false }
+            stateBox.update { current in
+                var next = current
+                next.isPickingDefault = false
+                return next
+            }
 
         case .codePickedAsDefault(let code):
             try? codesRepository.setDefaultAlarmCodeById(codeId: code.codeId)
-            stateBox.update { $0.isPickingDefault = false }
+            stateBox.update { current in
+                var next = current
+                next.isPickingDefault = false
+                return next
+            }
             refreshState()
 
         case .clearDefaultCodeClicked:
@@ -350,20 +410,36 @@ public final class CodesManagementViewModel {
             refreshState()
 
         case .editCodeNameClicked(let code):
-            stateBox.update { $0.codeBeingEdited = code }
+            stateBox.update { current in
+                var next = current
+                next.codeBeingEdited = code
+                return next
+            }
 
         case .codeNameEditConfirmed(let newName):
             if let code = state.codeBeingEdited {
                 try? codesRepository.updateCodeName(codeId: code.codeId, name: newName)
             }
-            stateBox.update { $0.codeBeingEdited = nil }
+            stateBox.update { current in
+                var next = current
+                next.codeBeingEdited = nil
+                return next
+            }
             refreshState()
 
         case .codeNameEditDismissed:
-            stateBox.update { $0.codeBeingEdited = nil }
+            stateBox.update { current in
+                var next = current
+                next.codeBeingEdited = nil
+                return next
+            }
 
         case .cameraPermissionDeniedDialogVisible(let visible):
-            stateBox.update { $0.isCameraPermissionDeniedDialogVisible = visible }
+            stateBox.update { current in
+                var next = current
+                next.isCameraPermissionDeniedDialogVisible = visible
+                return next
+            }
         }
     }
 }
@@ -425,11 +501,22 @@ public final class BackupViewModel {
     public func onEvent(_ event: BackupScreenUserEvent) {
         switch event {
         case .onExportBackupClicked:
-            stateBox.update { $0.withoutMessages() }
+            stateBox.update { current in
+                var next = current
+                next.exportMessage = nil
+                next.importMessage = nil
+                return next
+            }
 
         case .backupDestinationPicked(let destinationUriString):
             guard !isWorkInProgress else { return }
-            stateBox.update { var next = $0.withoutMessages(); next.isBackupInProgress = true; return next }
+            stateBox.update { current in
+                var next = current
+                next.exportMessage = nil
+                next.importMessage = nil
+                next.isBackupInProgress = true
+                return next
+            }
 
             let result = createBackup.invoke(destinationUriString: destinationUriString)
             let message: BackupScreenMessage
@@ -447,29 +534,41 @@ public final class BackupViewModel {
             }
 
         case .onImportBackupClicked:
-            stateBox.update {
-                var next = $0.withoutMessages()
+            stateBox.update { current in
+                var next = current
+                next.exportMessage = nil
+                next.importMessage = nil
                 next.isImportConfirmationDialogVisible = true
                 return next
             }
 
         case .importConfirmationDialogVisible(let visible):
-            stateBox.update {
-                var next = $0.withoutMessages()
+            stateBox.update { current in
+                var next = current
+                next.exportMessage = nil
+                next.importMessage = nil
                 next.isImportConfirmationDialogVisible = visible
                 return next
             }
 
         case .onImportBackupConfirmed:
-            stateBox.update {
-                var next = $0.withoutMessages()
+            stateBox.update { current in
+                var next = current
+                next.exportMessage = nil
+                next.importMessage = nil
                 next.isImportConfirmationDialogVisible = false
                 return next
             }
 
         case .backupSourcePicked(let sourceUriString):
             guard !isWorkInProgress else { return }
-            stateBox.update { var next = $0.withoutMessages(); next.isImportInProgress = true; return next }
+            stateBox.update { current in
+                var next = current
+                next.exportMessage = nil
+                next.importMessage = nil
+                next.isImportInProgress = true
+                return next
+            }
 
             let result = restoreBackup.invoke(sourceUriString: sourceUriString)
             let message: BackupScreenMessage
@@ -545,8 +644,10 @@ public final class ThemeViewModel {
     }
 
     private func syncTheme(_ theme: Theme) {
-        stateBox.update {
-            $0.theme = (theme == .dynamic) ? .dynamic : .default
+        stateBox.update { current in
+            var next = current
+            next.theme = (theme == .dynamic) ? .dynamic : .default
+            return next
         }
     }
 
@@ -554,7 +655,11 @@ public final class ThemeViewModel {
         switch event {
         case .onDynamicThemeToggled(let isChecked):
             userDataRepository.setTheme(theme: isChecked ? .dynamic : .default)
-            stateBox.update { $0.theme = isChecked ? .dynamic : .default }
+            stateBox.update { current in
+                var next = current
+                next.theme = isChecked ? .dynamic : .default
+                return next
+            }
 
         case .onCustomThemeToggled, .onCustomThemeSelected, .onColorPickerOpened:
             backendEventsBox.value = .redirectToQRAlarmPro
@@ -695,10 +800,18 @@ public final class PermissionsViewModel {
             addInteraction(.backgroundWork)
 
         case .cameraPermissionDeniedDialogVisible(let visible):
-            stateBox.update { $0.isCameraPermissionDeniedDialogVisible = visible }
+            stateBox.update { current in
+                var next = current
+                next.isCameraPermissionDeniedDialogVisible = visible
+                return next
+            }
 
         case .notificationsPermissionDeniedDialogVisible(let visible):
-            stateBox.update { $0.isNotificationsPermissionDeniedDialogVisible = visible }
+            stateBox.update { current in
+                var next = current
+                next.isNotificationsPermissionDeniedDialogVisible = visible
+                return next
+            }
 
         case .goToApplicationSettingsClicked:
             stateBox.update {

@@ -331,7 +331,11 @@ public final class HomeViewModel {
         userDataRepository.isAlarmMissedDetectedPublisher
             .sink { [weak self] missed in
                 if missed {
-                    self?.stateBox.update { $0.isAlarmMissedDialogVisible = true }
+                    self?.stateBox.update { current in
+                        var next = current
+                        next.isAlarmMissedDialogVisible = true
+                        return next
+                    }
                 }
             }
             .store(in: &cancellables)
@@ -339,8 +343,10 @@ public final class HomeViewModel {
         if userDataRepository.optimizationGuideState != .hasBeenSeen {
             userDataRepository.optimizationGuideStatePublisher
                 .sink { [weak self] guideState in
-                    self?.stateBox.update {
-                        $0.isOptimizationGuideDialogVisible = (guideState == .shouldBeSeen)
+                    self?.stateBox.update { current in
+                        var next = current
+                        next.isOptimizationGuideDialogVisible = (guideState == .shouldBeSeen)
+                        return next
                     }
                 }
                 .store(in: &cancellables)
@@ -350,7 +356,11 @@ public final class HomeViewModel {
     public func refreshInitialState() {
         let guideState = userDataRepository.optimizationGuideState
         if guideState != .hasBeenSeen && guideState == .shouldBeSeen {
-            stateBox.update { $0.isOptimizationGuideDialogVisible = true }
+            stateBox.update { current in
+                var next = current
+                next.isOptimizationGuideDialogVisible = true
+                return next
+            }
         }
         handleAlarmsUpdate(alarmsRepository.getAllAlarms())
     }
@@ -440,7 +450,11 @@ public final class HomeViewModel {
             if let alarmId {
                 alarmIdAwaitingPermissions = alarmId
             } else if alarmIdAwaitingPermissions == nil {
-                stateBox.update { $0.permissionsDialogState = PermissionsDialogState() }
+                stateBox.update { current in
+                    var next = current
+                    next.permissionsDialogState = PermissionsDialogState()
+                    return next
+                }
                 return
             }
 
@@ -460,42 +474,74 @@ public final class HomeViewModel {
                 if let alarmId = alarmIdAwaitingPermissions {
                     toggleAlarm(alarmId: alarmId, enabled: true)
                 }
-                stateBox.update { $0.permissionsDialogState = PermissionsDialogState() }
+                stateBox.update { current in
+                    var next = current
+                    next.permissionsDialogState = PermissionsDialogState()
+                    return next
+                }
             case .showDialog(let dialogState):
-                stateBox.update { $0.permissionsDialogState = dialogState }
+                stateBox.update { current in
+                    var next = current
+                    next.permissionsDialogState = dialogState
+                    return next
+                }
             }
 
         case .hideMissingPermissionsDialog:
-            stateBox.update { $0.permissionsDialogState = PermissionsDialogState() }
+            stateBox.update { current in
+                var next = current
+                next.permissionsDialogState = PermissionsDialogState()
+                return next
+            }
 
         case .notificationsPermissionDeniedDialogVisible(let visible):
-            stateBox.update { $0.isNotificationsPermissionDeniedDialogVisible = visible }
+            stateBox.update { current in
+                var next = current
+                next.isNotificationsPermissionDeniedDialogVisible = visible
+                return next
+            }
 
         case .cameraPermissionDeniedDialogVisible(let visible):
-            stateBox.update { $0.isCameraPermissionDeniedDialogVisible = visible }
+            stateBox.update { current in
+                var next = current
+                next.isCameraPermissionDeniedDialogVisible = visible
+                return next
+            }
 
         case .optimizationGuideDialogVisible(let visible):
-            stateBox.update { $0.isOptimizationGuideDialogVisible = visible }
+            stateBox.update { current in
+                var next = current
+                next.isOptimizationGuideDialogVisible = visible
+                return next
+            }
 
         case .alarmMissedDialogVisible(let visible):
             userDataRepository.setAlarmMissedDetected(detected: false)
-            stateBox.update { $0.isAlarmMissedDialogVisible = visible }
+            stateBox.update { current in
+                var next = current
+                next.isAlarmMissedDialogVisible = visible
+                return next
+            }
 
         case .tryDeleteAlarm(let alarmId):
             if canManipulateAlarm.invoke(alarmId: alarmId) {
-                stateBox.update {
-                    $0.deleteAlarmDialogState = HomeScreenState.DeleteAlarmDialogState(
+                stateBox.update { current in
+                    var next = current
+                    next.deleteAlarmDialogState = HomeScreenState.DeleteAlarmDialogState(
                         isVisible: true,
                         alarmId: alarmId
                     )
+                    return next
                 }
             } else {
                 emit(.canNotEditAlarm)
             }
 
         case .hideDeleteAlarmDialog:
-            stateBox.update {
-                $0.deleteAlarmDialogState = HomeScreenState.DeleteAlarmDialogState(isVisible: false)
+            stateBox.update { current in
+                var next = current
+                next.deleteAlarmDialogState = HomeScreenState.DeleteAlarmDialogState(isVisible: false)
+                return next
             }
 
         case .deleteAlarm(let alarmId):
@@ -556,7 +602,11 @@ public final class HomeViewModel {
 
         if case .success = setAlarmResult, let alarm = alarmsRepository.getAlarm(alarmId: alarmId) {
             let msg = getUpcomingAlarmMessage(alarm: alarm)
-            stateBox.update { $0.upcomingAlarmMessage = msg }
+            stateBox.update { current in
+                var next = current
+                next.upcomingAlarmMessage = msg
+                return next
+            }
         }
     }
 }
@@ -952,16 +1002,28 @@ public final class AddEditAlarmViewModel {
         switch event {
         case .onCancelClicked:
             if uiStateBox.value.isEditingExistingAlarm && alarmDraftHandle.hasUnsavedChanges {
-                uiStateBox.update { $0.isDiscardAlarmChangesDialogVisible = true }
+                uiStateBox.update { current in
+                    var next = current
+                    next.isDiscardAlarmChangesDialogVisible = true
+                    return next
+                }
             } else {
                 emitBackend(.alarmChangesDiscarded)
             }
 
         case .discardAlarmChangesDialogVisible(let visible):
-            uiStateBox.update { $0.isDiscardAlarmChangesDialogVisible = visible }
+            uiStateBox.update { current in
+                var next = current
+                next.isDiscardAlarmChangesDialogVisible = visible
+                return next
+            }
 
         case .confirmDiscardAlarmChanges:
-            uiStateBox.update { $0.isDiscardAlarmChangesDialogVisible = false }
+            uiStateBox.update { current in
+                var next = current
+                next.isDiscardAlarmChangesDialogVisible = false
+                return next
+            }
             emitBackend(.alarmChangesDiscarded)
 
         case .trySaveAlarm(let camStatus, let notifStatus):
@@ -974,22 +1036,42 @@ public final class AddEditAlarmViewModel {
             switch decision {
             case .proceed:
                 setAlarm(draft: currentDraft)
-                uiStateBox.update { $0.permissionsDialogState = PermissionsDialogState() }
+                uiStateBox.update { current in
+                    var next = current
+                    next.permissionsDialogState = PermissionsDialogState()
+                    return next
+                }
             case .showDialog(let dialogState):
-                uiStateBox.update { $0.permissionsDialogState = dialogState }
+                uiStateBox.update { current in
+                    var next = current
+                    next.permissionsDialogState = dialogState
+                    return next
+                }
             }
 
         case .saveAlarmClicked:
             break
 
         case .hideMissingPermissionsDialog:
-            uiStateBox.update { $0.permissionsDialogState = PermissionsDialogState() }
+            uiStateBox.update { current in
+                var next = current
+                next.permissionsDialogState = PermissionsDialogState()
+                return next
+            }
 
         case .notificationsPermissionDeniedDialogVisible(let visible):
-            uiStateBox.update { $0.isNotificationsPermissionDeniedDialogVisible = visible }
+            uiStateBox.update { current in
+                var next = current
+                next.isNotificationsPermissionDeniedDialogVisible = visible
+                return next
+            }
 
         case .dialerPickerDialogVisible(let visible):
-            uiStateBox.update { $0.isDialerPickerDialogVisible = visible }
+            uiStateBox.update { current in
+                var next = current
+                next.isDialerPickerDialogVisible = visible
+                return next
+            }
 
         case .alarmTimeChanged(let hour, let minute, _):
             alarmDraftHandle.updateDraft(countsAsUnsavedChange: true) { draft in
@@ -1011,7 +1093,11 @@ public final class AddEditAlarmViewModel {
             uiStateBox.update { self.withRefreshedCountdown($0).withDialerHidden() }
 
         case .datePickerDialogVisible(let visible):
-            uiStateBox.update { $0.isDatePickerDialogVisible = visible }
+            uiStateBox.update { current in
+                var next = current
+                next.isDatePickerDialogVisible = visible
+                return next
+            }
 
         case .alarmDateSelected(let selectedDateInMillis):
             let selectedDay = clock.calendar.startOfDay(for: Date(epochMillis: selectedDateInMillis))
@@ -1035,7 +1121,11 @@ public final class AddEditAlarmViewModel {
             uiStateBox.update { var ui = self.withRefreshedCountdown($0); ui.isDatePickerDialogVisible = false; return ui }
 
         case .chooseAlarmRepeatingScheduleDialogVisible(let visible):
-            uiStateBox.update { $0.isChooseAlarmRepeatingScheduleDialogVisible = visible }
+            uiStateBox.update { current in
+                var next = current
+                next.isChooseAlarmRepeatingScheduleDialogVisible = visible
+                return next
+            }
 
         case .alarmRepeatingScheduleSelected(let wrapper):
             alarmDraftHandle.updateDraft(countsAsUnsavedChange: true) { draft in
@@ -1046,7 +1136,11 @@ public final class AddEditAlarmViewModel {
             uiStateBox.update { var ui = self.withRefreshedCountdown($0); ui.isChooseAlarmRepeatingScheduleDialogVisible = false; return ui }
 
         case .chooseAlarmSnoozeConfigurationDialogVisible(let visible):
-            uiStateBox.update { $0.isChooseAlarmSnoozeConfigurationDialogVisible = visible }
+            uiStateBox.update { current in
+                var next = current
+                next.isChooseAlarmSnoozeConfigurationDialogVisible = visible
+                return next
+            }
 
         case .alarmSnoozeConfigurationSelected(let pair):
             alarmDraftHandle.updateDraft(countsAsUnsavedChange: true) { draft in
@@ -1054,10 +1148,18 @@ public final class AddEditAlarmViewModel {
                 updated.snoozeNumberToDurationPair = pair
                 return updated
             }
-            uiStateBox.update { $0.isChooseAlarmSnoozeConfigurationDialogVisible = false }
+            uiStateBox.update { current in
+                var next = current
+                next.isChooseAlarmSnoozeConfigurationDialogVisible = false
+                return next
+            }
 
         case .chooseAlarmRingtoneDialogVisible(let visible):
-            uiStateBox.update { $0.isChooseAlarmRingtoneConfigDialogVisible = visible }
+            uiStateBox.update { current in
+                var next = current
+                next.isChooseAlarmRingtoneConfigDialogVisible = visible
+                return next
+            }
 
         case .alarmRingtoneConfigSelected(let ringtone, let volumePercentage):
             ringtonePreviewController.stop()
@@ -1067,7 +1169,11 @@ public final class AddEditAlarmViewModel {
                 updated.alarmVolumePercentage = volumePercentage
                 return updated
             }
-            uiStateBox.update { $0.isChooseAlarmRingtoneConfigDialogVisible = false }
+            uiStateBox.update { current in
+                var next = current
+                next.isChooseAlarmRingtoneConfigDialogVisible = false
+                return next
+            }
 
         case .toggleAlarmRingtonePlayback(let ringtone):
             ringtonePreviewController.toggle(
@@ -1092,7 +1198,11 @@ public final class AddEditAlarmViewModel {
             }
 
         case .chooseVibrationIntensityDialogVisible(let visible):
-            uiStateBox.update { $0.isChooseVibrationIntensityDialogVisible = visible }
+            uiStateBox.update { current in
+                var next = current
+                next.isChooseVibrationIntensityDialogVisible = visible
+                return next
+            }
 
         case .vibrationIntensitySelected(let percentage):
             ringtonePreviewController.stop()
@@ -1101,7 +1211,11 @@ public final class AddEditAlarmViewModel {
                 updated.vibrationIntensityPercentage = percentage
                 return updated
             }
-            uiStateBox.update { $0.isChooseVibrationIntensityDialogVisible = false }
+            uiStateBox.update { current in
+                var next = current
+                next.isChooseVibrationIntensityDialogVisible = false
+                return next
+            }
 
         case .vibrationsEnabledChanged(let areEnabled):
             let newPercentage = areEnabled
@@ -1124,7 +1238,11 @@ public final class AddEditAlarmViewModel {
             }
 
         case .assignCodeDialogVisible(let visible):
-            uiStateBox.update { $0.isAssignCodeDialogVisible = visible }
+            uiStateBox.update { current in
+                var next = current
+                next.isAssignCodeDialogVisible = visible
+                return next
+            }
 
         case .editCodeNameDialogVisible(let visible):
             uiStateBox.update { ui in
@@ -1153,14 +1271,26 @@ public final class AddEditAlarmViewModel {
                 }
                 return updated
             }
-            uiStateBox.update { $0.editCodeNameDialogState = AddEditAlarmUiState.EditCodeNameDialogState() }
+            uiStateBox.update { current in
+                var next = current
+                next.editCodeNameDialogState = AddEditAlarmUiState.EditCodeNameDialogState()
+                return next
+            }
 
         case .cameraPermissionDeniedDialogVisible(let visible):
-            uiStateBox.update { $0.isCameraPermissionDeniedDialogVisible = visible }
+            uiStateBox.update { current in
+                var next = current
+                next.isCameraPermissionDeniedDialogVisible = visible
+                return next
+            }
 
         case .codeChosenFromList(let code):
             userDataRepository.setTemporaryScannedCode(code: code.value)
-            uiStateBox.update { $0.isAssignCodeDialogVisible = false }
+            uiStateBox.update { current in
+                var next = current
+                next.isAssignCodeDialogVisible = false
+                return next
+            }
 
         case .clearAssignedCode:
             if currentDraft.currentlyAssignedCode != nil && currentDraft.temporaryAssignedCode == nil {
@@ -1182,14 +1312,22 @@ public final class AddEditAlarmViewModel {
             }
 
         case .deleteAlarmDialogVisible(let visible):
-            uiStateBox.update { $0.isDeleteAlarmDialogVisible = visible }
+            uiStateBox.update { current in
+                var next = current
+                next.isDeleteAlarmDialogVisible = visible
+                return next
+            }
 
         case .deleteAlarm:
             deleteAlarm.invoke(alarmId: idOfAlarm)
             emitBackend(.alarmDeleted)
 
         case .downloadCodeDialogVisible(let visible):
-            uiStateBox.update { $0.isDownloadCodeDialogVisible = visible }
+            uiStateBox.update { current in
+                var next = current
+                next.isDownloadCodeDialogVisible = visible
+                return next
+            }
 
         case .refreshAlarmCountdown:
             alarmDraftHandle.updateDraft(countsAsUnsavedChange: false) { draft in
@@ -1425,7 +1563,11 @@ public final class AlarmViewModel {
         self.alarmMuter = alarmMuter
         self.clock = clock
 
-        stateBox.update { $0.isTransient = isTransient }
+        stateBox.update { current in
+            var next = current
+            next.isTransient = isTransient
+            return next
+        }
 
         alarmsRepository.getAlarmPublisher(alarmId: idOfAlarm)
             .compactMap { $0 }
@@ -1499,7 +1641,11 @@ public final class AlarmViewModel {
             if state.permissionsDialogState.isVisible {
                 if state.permissionsDialogState.cameraPermissionState == true {
                     emitBackend(.requestCodeScanToStopAlarm)
-                    stateBox.update { $0.permissionsDialogState = PermissionsDialogState(isVisible: false) }
+                    stateBox.update { current in
+                        var next = current
+                        next.permissionsDialogState = PermissionsDialogState(isVisible: false)
+                        return next
+                    }
                 } else if state.permissionsDialogState.cameraPermissionState != nil {
                     stateBox.update { current in
                         var next = current
@@ -1527,23 +1673,43 @@ public final class AlarmViewModel {
             emitBackend(.requestCodeScanToStopAlarm)
 
         case .snoozeAlarmClicked:
-            stateBox.update { $0.isInteractionEnabled = !self.isTransient }
+            stateBox.update { current in
+                var next = current
+                next.isInteractionEnabled = !self.isTransient
+                return next
+            }
             let result = snoozeAlarm.invoke(alarmId: idOfAlarm, isReschedulingCurrentOrMissedSnooze: false)
             if result == .notAvailable {
-                stateBox.update { $0.isInteractionEnabled = true }
+                stateBox.update { current in
+                    var next = current
+                    next.isInteractionEnabled = true
+                    return next
+                }
                 return
             }
             emitBackend(.snoozeAlarm)
 
         case .hideMissingPermissionsDialog:
-            stateBox.update { $0.permissionsDialogState = PermissionsDialogState(isVisible: false) }
+            stateBox.update { current in
+                var next = current
+                next.permissionsDialogState = PermissionsDialogState(isVisible: false)
+                return next
+            }
 
         case .cameraPermissionDeniedDialogVisible(let visible):
-            stateBox.update { $0.isCameraPermissionDeniedDialogVisible = visible }
+            stateBox.update { current in
+                var next = current
+                next.isCameraPermissionDeniedDialogVisible = visible
+                return next
+            }
 
         case .updateCurrentTime:
             if !stateBox.value.isAlarmSnoozed {
-                stateBox.update { $0.timeToShow = self.clock.millis() }
+                stateBox.update { current in
+                    var next = current
+                    next.timeToShow = self.clock.millis()
+                    return next
+                }
             }
         }
     }

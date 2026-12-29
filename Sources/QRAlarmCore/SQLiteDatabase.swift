@@ -712,7 +712,9 @@ public final class SQLiteCodesRepository: CodesRepository, @unchecked Sendable {
     }
 
     public func getCodePublisher(codeId: Int64) -> AnyPublisher<Code?, Never> {
-        codesPublisher.publisher.map { list in list.first { $0.codeId == codeId } }
+        codesPublisher.publisher
+            .map { list in list.first { $0.codeId == codeId } }
+            .eraseToAnyPublisher()
     }
 
     public func findOrCreateCode(value: String) throws -> Int64 {

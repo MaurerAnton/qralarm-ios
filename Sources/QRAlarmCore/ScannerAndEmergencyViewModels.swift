@@ -92,7 +92,11 @@ public final class CustomCodeScannerViewModel {
             codeScannerCamera.start(
                 analyzer: consecutiveDetector,
                 onSurfaceReady: { [weak self] token in
-                    self?.stateBox.update { $0.surfaceToken = token }
+                    self?.stateBox.update { current in
+                        var next = current
+                        next.surfaceToken = token
+                        return next
+                    }
                 },
                 onError: { [weak self] _ in
                     self?.emitBackend(.cameraInitializationError)
@@ -101,7 +105,11 @@ public final class CustomCodeScannerViewModel {
 
         case .toggleFlash:
             if let flashEnabled = codeScannerCamera.toggleTorch() {
-                stateBox.update { $0.isFlashEnabled = flashEnabled }
+                stateBox.update { current in
+                    var next = current
+                    next.isFlashEnabled = flashEnabled
+                    return next
+                }
             }
 
         case .analyzeFrame(let code, let strongECC):
@@ -184,7 +192,11 @@ public final class DisableAlarmScannerViewModel {
 
         if let loaded = alarmsRepository.getAlarm(alarmId: idOfAlarm) {
             self.alarm = loaded
-            self.stateBox.update { $0.codeName = loaded.assignedCode?.name }
+            self.stateBox.update { current in
+                var next = current
+                next.codeName = loaded.assignedCode?.name
+                return next
+            }
         }
     }
 
@@ -234,12 +246,20 @@ public final class DisableAlarmScannerViewModel {
     private func showIncorrectCodeWarning() {
         let currentTime = Int64(Date().timeIntervalSince1970 * 1000)
         if currentTime - lastWrongCodeWarningMillis > wrongCodeWarningDelayMillis {
-            stateBox.update { $0.shouldShowIncorrectCodeWarning = true }
+            stateBox.update { current in
+                var next = current
+                next.shouldShowIncorrectCodeWarning = true
+                return next
+            }
             lastWrongCodeWarningMillis = currentTime
 
             warningClearWorkItem?.cancel()
             let item = DispatchWorkItem { [weak self] in
-                self?.stateBox.update { $0.shouldShowIncorrectCodeWarning = false }
+                self?.stateBox.update { current in
+                    var next = current
+                    next.shouldShowIncorrectCodeWarning = false
+                    return next
+                }
             }
             warningClearWorkItem = item
             DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(2500), execute: item)
@@ -253,7 +273,11 @@ public final class DisableAlarmScannerViewModel {
             codeScannerCamera.start(
                 analyzer: detector,
                 onSurfaceReady: { [weak self] token in
-                    self?.stateBox.update { $0.surfaceToken = token }
+                    self?.stateBox.update { current in
+                        var next = current
+                        next.surfaceToken = token
+                        return next
+                    }
                 },
                 onError: { [weak self] _ in
                     self?.emitBackend(.cameraInitializationError)
@@ -262,7 +286,11 @@ public final class DisableAlarmScannerViewModel {
 
         case .toggleFlash:
             if let flashEnabled = codeScannerCamera.toggleTorch() {
-                stateBox.update { $0.isFlashEnabled = flashEnabled }
+                stateBox.update { current in
+                    var next = current
+                    next.isFlashEnabled = flashEnabled
+                    return next
+                }
             }
 
         case .analyzeFrame(let code, _):
@@ -284,13 +312,25 @@ public final class DisableAlarmScannerViewModel {
 // MARK: - EmergencyViewModel
 
 public struct EmergencyTaskConfig: Equatable, Sendable {
-    public var valueRange: ClosedRange<Int> = 0...100
-    public var targetValue: Int = 50
-    public var currentValue: Int = 0
-    public var remainingMatches: Int = 50
-    public var isCompleted: Bool = false
+    public var valueRange: ClosedRange<Int>
+    public var targetValue: Int
+    public var currentValue: Int
+    public var remainingMatches: Int
+    public var isCompleted: Bool
 
-    public init() {}
+    public init(
+        valueRange: ClosedRange<Int> = 0...100,
+        targetValue: Int = 50,
+        currentValue: Int = 0,
+        remainingMatches: Int = 50,
+        isCompleted: Bool = false
+    ) {
+        self.valueRange = valueRange
+        self.targetValue = targetValue
+        self.currentValue = currentValue
+        self.remainingMatches = remainingMatches
+        self.isCompleted = isCompleted
+    }
 }
 
 public struct EmergencyScreenState: Equatable {
@@ -384,7 +424,11 @@ public final class EmergencyViewModel {
     public func onEvent(_ event: EmergencyScreenUserEvent) {
         switch event {
         case .onTaskStarted:
-            stateBox.update { $0.isTaskStarted = true }
+            stateBox.update { current in
+                var next = current
+                next.isTaskStarted = true
+                return next
+            }
 
         case .onTaskValueChanged(let value):
             stateBox.update { current in
@@ -467,7 +511,11 @@ public final class EmergencyViewModel {
 
         let duration = AlarmConstants.emergencyTaskAlarmMuteDurationInSeconds
         alarmMuter.muteForEmergencyTask()
-        stateBox.update { $0.alarmMuteProgress = 1.0 }
+        stateBox.update { current in
+            var next = current
+            next.alarmMuteProgress = 1.0
+            return next
+        }
 
         let steps = duration
         for step in 0..<steps {
@@ -475,11 +523,19 @@ public final class EmergencyViewModel {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self else { return }
                 let progress = 0.1 * Float(duration - step - 1)
-                self.stateBox.update { $0.alarmMuteProgress = max(0, progress) }
+                self.stateBox.update { current in
+                    var next = current
+                    next.alarmMuteProgress = max(0, progress)
+                    return next
+                }
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + TimeInterval(steps + 1)) { [weak self] in
-            self?.stateBox.update { $0.alarmMuteProgress = nil }
+            self?.stateBox.update { current in
+                var next = current
+                next.alarmMuteProgress = nil
+                return next
+            }
         }
     }
 
