@@ -4,7 +4,7 @@ import Combine
 
 // MARK: - Widget Snapshot Models (Mirrors features/widget/QRAlarmWidget.kt & WidgetStyle.kt)
 
-public enum UpcomingAlarmSlotLabel: String, Equatable, Sendable {
+public enum UpcomingAlarmSlotLabel: String, Equatable, Codable, Sendable {
     case none = "None"
     case nextAlarm = "Next alarm"
     case today = "Today"

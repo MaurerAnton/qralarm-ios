@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
+import AVFoundation
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import UIKit

@@ -871,7 +871,7 @@ public final class CreateBackup {
         self.backupCodec = backupCodec
     }
 
-    public func invoke(destinationUriString: String) -> AppResult<Void, BackupError> {
+    public func invoke(destinationUriString: String) -> AppResult<Bool, BackupError> {
         let bundle = BackupBundle(
             alarms: backupRepository.readAlarmsForBackup(),
             codes: backupRepository.readCodesForBackup(),
@@ -892,7 +892,7 @@ public final class CreateBackup {
                     alarmRingtoneStorage.openForAlarm(alarmId: alarmId)
                 }
             )
-            return .success(())
+            return .success(true)
         } catch {
             return .error(.ioFailure)
         }
@@ -926,7 +926,7 @@ public final class RestoreBackup {
         self.backupCodec = backupCodec
     }
 
-    public func invoke(sourceUriString: String) -> AppResult<Void, BackupError> {
+    public func invoke(sourceUriString: String) -> AppResult<Bool, BackupError> {
         let reader: BackupReader
         do {
             reader = try backupCodec.open(sourceUriString: sourceUriString)
@@ -974,7 +974,7 @@ public final class RestoreBackup {
             alarmRingtoneStorage.deleteForAlarm(alarmId: alarmId)
         }
 
-        return .success(())
+        return .success(true)
     }
 
     private func restoreRingtones(

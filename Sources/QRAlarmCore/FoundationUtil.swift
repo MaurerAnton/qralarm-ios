@@ -84,7 +84,7 @@ public final class FixedClock: Clock, @unchecked Sendable {
 
 public protocol DomainError: Error, Equatable {}
 
-public enum AppResult<Success, Failure: DomainError>: Equatable where Success: Equatable {
+public enum AppResult<Success, Failure: DomainError> {
     case success(Success)
     case error(Failure)
 
@@ -109,9 +109,13 @@ public enum AppResult<Success, Failure: DomainError>: Equatable where Success: E
     }
 }
 
-extension AppResult where Success == Void {
-    public static var successUnit: AppResult<Void, Failure> {
-        .success(())
+extension AppResult: Equatable where Success: Equatable {
+    public static func == (lhs: AppResult<Success, Failure>, rhs: AppResult<Success, Failure>) -> Bool {
+        switch (lhs, rhs) {
+        case (.success(let l), .success(let r)): return l == r
+        case (.error(let l), .error(let r)): return l == r
+        default: return false
+        }
     }
 }
 
