@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Foundation
+import Compression
 
 // MARK: - Backup DTOs
 
@@ -554,26 +555,265 @@ public final class ZipBackupCodec: BackupCodec {
     }
 
     private func packDirectory(_ directory: URL, toZipAt zipURL: URL) throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
-        process.arguments = ["-qry", zipURL.path, "."]
-        process.currentDirectoryURL = directory
-        try process.run()
-        process.waitUntilExit()
-        if process.terminationStatus != 0 {
-            throw CocoaError(.fileWriteUnknown)
+        let fileManager = self.fileManager
+        guard let enumerator = fileManager.enumerator(at: directory, includingPropertiesForKeys: [.isRegularFileKey]) else {
+            throw CocoaError(.fileReadUnknown)
         }
+
+        var entries: [(name: String, data: Data)] = []
+        let basePath = directory.standardizedFileURL.path
+        for case let fileURL as URL in enumerator {
+            let values = try fileURL.resourceValues(forKeys: [.isRegularFileKey])
+            guard values.isRegularFile == true else { continue }
+            let fullPath = fileURL.standardizedFileURL.path
+            var relative = String(fullPath.dropFirst(basePath.count))
+            if relative.hasPrefix("/") { relative.removeFirst() }
+            let data = try Data(contentsOf: fileURL)
+            entries.append((relative, data))
+        }
+
+        let zipData = PureSwiftZipBuilder.buildStoredZip(entries: entries)
+        try zipData.write(to: zipURL, options: .atomic)
     }
 
     private func unpackZip(_ zipURL: URL, toDirectory directory: URL) throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
-        process.arguments = ["-qo", zipURL.path, "-d", directory.path]
-        try process.run()
-        process.waitUntilExit()
-        if process.terminationStatus != 0 {
-            throw BackupFormatException.notAQRAlarmBackup
+        let data = try Data(contentsOf: zipURL)
+        let files = try PureSwiftZipReader.extractAllEntries(from: data)
+        let fileManager = self.fileManager
+        for (entryName, entryData) in files {
+            let safePath = entryName
+                .replacingOccurrences(of: "..", with: "_")
+                .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            guard !safePath.isEmpty else { continue }
+            let target = directory.appendingPathComponent(safePath)
+            try fileManager.createDirectory(
+                at: target.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try entryData.write(to: target, options: .atomic)
         }
+    }
+}
+
+// MARK: - Pure Swift ZIP Builder & Reader (iOS-safe, zero external processes)
+
+public enum PureSwiftZipError: Error, Equatable {
+    case invalidArchive
+    case unsupportedCompressionMethod(UInt16)
+    case decompressionFailed
+}
+
+public enum PureSwiftZipBuilder {
+    public static func buildStoredZip(entries: [(name: String, data: Data)]) -> Data {
+        var archive = Data()
+        var centralDirectory = Data()
+
+        for entry in entries {
+            let nameBytes = Array(entry.name.utf8)
+            let crc = crc32(entry.data)
+            let size = UInt32(entry.data.count)
+            let localHeaderOffset = UInt32(archive.count)
+
+            // Local file header
+            appendUInt32LE(0x04034b50, to: &archive)
+            appendUInt16LE(20, to: &archive) // version needed
+            appendUInt16LE(0x0800, to: &archive) // UTF-8 flag
+            appendUInt16LE(0, to: &archive) // method 0 = stored
+            appendUInt16LE(0, to: &archive) // mod time
+            appendUInt16LE(0, to: &archive) // mod date
+            appendUInt32LE(crc, to: &archive)
+            appendUInt32LE(size, to: &archive)
+            appendUInt32LE(size, to: &archive)
+            appendUInt16LE(UInt16(nameBytes.count), to: &archive)
+            appendUInt16LE(0, to: &archive) // extra length
+            archive.append(contentsOf: nameBytes)
+            archive.append(entry.data)
+
+            // Central directory header
+            appendUInt32LE(0x02014b50, to: &centralDirectory)
+            appendUInt16LE(20, to: &centralDirectory) // version made by
+            appendUInt16LE(20, to: &centralDirectory) // version needed
+            appendUInt16LE(0x0800, to: &centralDirectory) // UTF-8 flag
+            appendUInt16LE(0, to: &centralDirectory) // method 0
+            appendUInt16LE(0, to: &centralDirectory) // mod time
+            appendUInt16LE(0, to: &centralDirectory) // mod date
+            appendUInt32LE(crc, to: &centralDirectory)
+            appendUInt32LE(size, to: &centralDirectory)
+            appendUInt32LE(size, to: &centralDirectory)
+            appendUInt16LE(UInt16(nameBytes.count), to: &centralDirectory)
+            appendUInt16LE(0, to: &centralDirectory) // extra length
+            appendUInt16LE(0, to: &centralDirectory) // comment length
+            appendUInt16LE(0, to: &centralDirectory) // disk number start
+            appendUInt16LE(0, to: &centralDirectory) // internal attrs
+            appendUInt32LE(0, to: &centralDirectory) // external attrs
+            appendUInt32LE(localHeaderOffset, to: &centralDirectory)
+            centralDirectory.append(contentsOf: nameBytes)
+        }
+
+        let centralDirectoryOffset = UInt32(archive.count)
+        let centralDirectorySize = UInt32(centralDirectory.count)
+        archive.append(centralDirectory)
+
+        // End of central directory record
+        appendUInt32LE(0x06054b50, to: &archive)
+        appendUInt16LE(0, to: &archive) // disk number
+        appendUInt16LE(0, to: &archive) // disk with central dir
+        appendUInt16LE(UInt16(entries.count), to: &archive)
+        appendUInt16LE(UInt16(entries.count), to: &archive)
+        appendUInt32LE(centralDirectorySize, to: &archive)
+        appendUInt32LE(centralDirectoryOffset, to: &archive)
+        appendUInt16LE(0, to: &archive) // comment length
+
+        return archive
+    }
+
+    public static func crc32(_ data: Data) -> UInt32 {
+        var crc: UInt32 = 0xFFFFFFFF
+        for byte in data {
+            crc ^= UInt32(byte)
+            for _ in 0..<8 {
+                let mask = UInt32(bitPattern: -Int32(crc & 1))
+                crc = (crc >> 1) ^ (0xEDB88320 & mask)
+            }
+        }
+        return ~crc
+    }
+
+    private static func appendUInt16LE(_ value: UInt16, to data: inout Data) {
+        var le = value.littleEndian
+        withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
+    }
+
+    private static func appendUInt32LE(_ value: UInt32, to data: inout Data) {
+        var le = value.littleEndian
+        withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
+    }
+}
+
+public enum PureSwiftZipReader {
+    public static func extractAllEntries(from archive: Data) throws -> [(name: String, data: Data)] {
+        let bytes = [UInt8](archive)
+        guard bytes.count >= 22 else { throw PureSwiftZipError.invalidArchive }
+
+        // Locate End of Central Directory signature (0x06054b50) scanning backwards.
+        var eocdIndex: Int?
+        let minEocdOffset = max(0, bytes.count - 65557)
+        var i = bytes.count - 22
+        while i >= minEocdOffset {
+            if readUInt32LE(bytes, at: i) == 0x06054b50 {
+                eocdIndex = i
+                break
+            }
+            i -= 1
+        }
+        guard let eocd = eocdIndex else { throw PureSwiftZipError.invalidArchive }
+
+        let totalEntries = Int(readUInt16LE(bytes, at: eocd + 10))
+        let centralDirOffset = Int(readUInt32LE(bytes, at: eocd + 16))
+
+        var cursor = centralDirOffset
+        var results: [(name: String, data: Data)] = []
+
+        for _ in 0..<totalEntries {
+            guard cursor + 46 <= bytes.count else { throw PureSwiftZipError.invalidArchive }
+            let sig = readUInt32LE(bytes, at: cursor)
+            guard sig == 0x02014b50 else { throw PureSwiftZipError.invalidArchive }
+
+            let method = readUInt16LE(bytes, at: cursor + 10)
+            let compressedSize = Int(readUInt32LE(bytes, at: cursor + 20))
+            let nameLength = Int(readUInt16LE(bytes, at: cursor + 28))
+            let extraLength = Int(readUInt16LE(bytes, at: cursor + 30))
+            let commentLength = Int(readUInt16LE(bytes, at: cursor + 32))
+            let localHeaderOffset = Int(readUInt32LE(bytes, at: cursor + 42))
+
+            let nameStart = cursor + 46
+            guard nameStart + nameLength <= bytes.count else { throw PureSwiftZipError.invalidArchive }
+            let nameBytes = Data(bytes[nameStart..<(nameStart + nameLength)])
+            let name = String(data: nameBytes, encoding: .utf8) ?? ""
+
+            cursor = nameStart + nameLength + extraLength + commentLength
+
+            // Skip directories
+            if name.hasSuffix("/") { continue }
+
+            // Read local header to find data offset
+            guard localHeaderOffset + 30 <= bytes.count,
+                  readUInt32LE(bytes, at: localHeaderOffset) == 0x04034b50 else {
+                throw PureSwiftZipError.invalidArchive
+            }
+            let localNameLen = Int(readUInt16LE(bytes, at: localHeaderOffset + 26))
+            let localExtraLen = Int(readUInt16LE(bytes, at: localHeaderOffset + 28))
+            let dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen
+            guard dataStart + compressedSize <= bytes.count else { throw PureSwiftZipError.invalidArchive }
+
+            let payload = Data(bytes[dataStart..<(dataStart + compressedSize)])
+
+            switch method {
+            case 0:
+                results.append((name, payload))
+            case 8:
+                if let inflated = inflateRawDeflate(payload) {
+                    results.append((name, inflated))
+                } else {
+                    throw PureSwiftZipError.decompressionFailed
+                }
+            default:
+                throw PureSwiftZipError.unsupportedCompressionMethod(method)
+            }
+        }
+
+        return results
+    }
+
+    private static func readUInt16LE(_ bytes: [UInt8], at offset: Int) -> UInt16 {
+        UInt16(bytes[offset]) | (UInt16(bytes[offset + 1]) << 8)
+    }
+
+    private static func readUInt32LE(_ bytes: [UInt8], at offset: Int) -> UInt32 {
+        UInt32(bytes[offset])
+            | (UInt32(bytes[offset + 1]) << 8)
+            | (UInt32(bytes[offset + 2]) << 16)
+            | (UInt32(bytes[offset + 3]) << 24)
+    }
+
+    private static func inflateRawDeflate(_ compressed: Data) -> Data? {
+        // Attempt zlib-compatible decompression via raw DEFLATE stream (RFC 1951).
+        // If the caller provided a zlib header (CMF/FLG), strip the 2-byte header; try both layouts.
+        let stripped: Data
+        if compressed.count >= 6 {
+            let cmf = compressed[compressed.startIndex]
+            let flg = compressed[compressed.startIndex + 1]
+            let isValidZlibHeader = (Int(cmf) * 256 + Int(flg)) % 31 == 0 && (cmf & 0x0F) == 8
+            if isValidZlibHeader {
+                stripped = compressed.subdata(in: (compressed.startIndex + 2)..<(compressed.endIndex - 4))
+            } else {
+                stripped = compressed
+            }
+        } else {
+            stripped = compressed
+        }
+        return ZlibRawDecompress.decompressRawDeflate(stripped)
+    }
+}
+
+private enum ZlibRawDecompress {
+    private static let compressionZlibRaw = compression_algorithm(rawValue: 0x205)
+
+    static func decompressRawDeflate(_ input: Data) -> Data? {
+        guard !input.isEmpty else { return Data() }
+        let capacity = max(input.count * 8, 65536)
+        var output = [UInt8](repeating: 0, count: capacity)
+        let decodedSize: Int = input.withUnsafeBytes { srcPtr in
+            output.withUnsafeMutableBytes { dstPtr in
+                guard let src = srcPtr.bindMemory(to: UInt8.self).baseAddress,
+                      let dst = dstPtr.bindMemory(to: UInt8.self).baseAddress else {
+                    return 0
+                }
+                return compression_decode_buffer(dst, capacity, src, input.count, nil, compressionZlibRaw)
+            }
+        }
+        guard decodedSize > 0 else { return nil }
+        return Data(output.prefix(decodedSize))
     }
 }
 

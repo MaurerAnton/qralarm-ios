@@ -427,6 +427,80 @@ final class BackupAndSQLitePersistenceTests: XCTestCase {
         let closePairs = AlarmConflictDetector.detectClosePairs(alarms: [a, b, c, d], maxGapMinutes: 5)
         XCTAssertFalse(closePairs.isEmpty)
     }
+
+    func testZipBackupCodecFullWriteAndRestoreThroughRealSQLiteAndFiles() throws {
+        let repo = FakeAlarmsRepository()
+        let codesRepo = FakeCodesRepository()
+        let userRepo = FakeUserDataRepository()
+        let storage = FakeAlarmRingtoneStorage()
+        let backupRepo = StubBackupRepository(alarmsRepo: repo, codesRepo: codesRepo)
+        let codec = ZipBackupCodec(appInfo: AppInfo(), clock: FixedClock(date: TestTime.date(year: 2026, month: 10, day: 17, hour: 7, minute: 0)))
+
+        let codeId = try codesRepo.findOrCreateCode(value: "zip-code")
+        codesRepo.defaultCodeId = codeId
+        let alarmId = try repo.addOrEditAlarm(makeTestAlarm(
+            hour: 6,
+            minute: 15,
+            repeatingMode: .days([.monday, .wednesday]),
+            assignedCode: Code(codeId: codeId, value: "zip-code", name: "Desk"),
+            alarmLabel: "Zip Test"
+        ))
+        storage.writeForAlarm(alarmId: alarmId, data: Data("custom-ringtone-data".utf8))
+        try repo.setAlarmRingtoneUri(alarmId: alarmId, uri: "file:///ringtone/\(alarmId)")
+
+        userRepo.setTheme(theme: .dynamic)
+        userRepo.setEmergencySliderRange(range: 0...75)
+        userRepo.setEmergencyRequiredMatches(matches: 100)
+        userRepo.setEmergencyDisableRepeatingAlarms(disable: false)
+
+        let create = CreateBackup(
+            backupRepository: backupRepo,
+            codesRepository: codesRepo,
+            userDataRepository: userRepo,
+            alarmRingtoneStorage: storage,
+            backupCodec: codec
+        )
+
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("qralarm_zip_test_\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let backupURL = tempDir.appendingPathComponent("test.qralarmbackup")
+
+        let createResult = create.invoke(destinationUriString: backupURL.absoluteString)
+        XCTAssertTrue(createResult.isSuccess)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: backupURL.path))
+
+        let scheduler = MockAlarmScheduler()
+        let restore = RestoreBackup(
+            backupRepository: backupRepo,
+            alarmsRepository: repo,
+            codesRepository: codesRepo,
+            userDataRepository: userRepo,
+            alarmRingtoneStorage: storage,
+            alarmScheduler: scheduler,
+            backupCodec: codec
+        )
+
+        let restoreResult = restore.invoke(sourceUriString: backupURL.absoluteString)
+        XCTAssertTrue(restoreResult.isSuccess)
+        let restored = repo.getAllAlarms().first
+        XCTAssertEqual(restored?.alarmLabel, "Zip Test")
+        XCTAssertEqual(restored?.isAlarmEnabled, false)
+        XCTAssertEqual(restored?.assignedCode?.name, "Desk")
+        XCTAssertEqual(storage.openForAlarm(alarmId: restored!.alarmId), Data("custom-ringtone-data".utf8))
+    }
+
+    func testPureSwiftZipBuilderAndReaderRoundTrip() throws {
+        let entries: [(name: String, data: Data)] = [
+            ("manifest.json", Data("{\"v\":1}".utf8)),
+            ("ringtones/1", Data([0x01, 0x02, 0x03, 0x04]))
+        ]
+        let archive = PureSwiftZipBuilder.buildStoredZip(entries: entries)
+        let extracted = try PureSwiftZipReader.extractAllEntries(from: archive)
+        XCTAssertEqual(extracted.count, 2)
+        XCTAssertEqual(extracted.first { $0.name == "manifest.json" }?.data, Data("{\"v\":1}".utf8))
+        XCTAssertEqual(extracted.first { $0.name == "ringtones/1" }?.data, Data([0x01, 0x02, 0x03, 0x04]))
+    }
 }
 
 private final class StubBackupRepository: BackupRepository {

@@ -127,7 +127,7 @@ final class QRAlarmUITests: XCTestCase {
 
     func testMenuSettingsBackupCodesEmergencyAndTheme() {
         let app = launchSkippingOnboarding()
-        XCTAssertTrue(app.buttons["home_top_bar"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["nav_back_button"].waitForExistence(timeout: 10))
 
         // Open Menu via hamburger button inside home_top_bar
         app.buttons["nav_back_button"].tap()
