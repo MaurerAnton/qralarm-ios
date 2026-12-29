@@ -672,13 +672,26 @@ public struct EmergencyView: View {
 
 // MARK: - Emergency Task Global Settings Screen
 
+public final class EmergencySettingsObservable: ObservableObject {
+    public let viewModel: EmergencySettingsViewModel
+    @Published public var state: EmergencySettingsScreenState
+    private var cancellable: AnyCancellable?
+
+    public init(viewModel: EmergencySettingsViewModel) {
+        self.viewModel = viewModel
+        self.state = viewModel.state
+        self.cancellable = viewModel.stateBox.publisher.sink { [weak self] newState in
+            self?.state = newState
+        }
+    }
+}
+
 public struct EmergencySettingsView: View {
     @EnvironmentObject private var appEnv: AppEnvironment
     public let onBack: () -> Void
     public let onPreviewEmergencyTask: () -> Void
 
-    @State private var viewModel: EmergencySettingsViewModel?
-    @State private var state = EmergencySettingsScreenState()
+    @State private var observable: EmergencySettingsObservable?
 
     public init(onBack: @escaping () -> Void, onPreviewEmergencyTask: @escaping () -> Void) {
         self.onBack = onBack
@@ -688,98 +701,125 @@ public struct EmergencySettingsView: View {
     public var body: some View {
         ZStack {
             QRAlarmGradientBackground(theme: appEnv.theme)
-            VStack(spacing: 0) {
-                TopBarView(title: "Emergency task", leadingAction: onBack)
+            if let observable {
+                EmergencySettingsContentView(
+                    state: observable.state,
+                    onBack: onBack,
+                    onPreviewEmergencyTask: onPreviewEmergencyTask,
+                    onSliderRangeSelected: { idx in
+                        observable.viewModel.onEvent(.sliderRangeSelected(index: idx))
+                    },
+                    onRequiredMatchesSelected: { idx in
+                        observable.viewModel.onEvent(.requiredMatchesSelected(index: idx))
+                    },
+                    onDisableRepeatingChanged: { enabled in
+                        observable.viewModel.onEvent(.disableRepeatingAlarmsEnabledChanged(isEnabled: enabled))
+                    }
+                )
+            } else {
+                ProgressView().tint(.white)
+            }
+        }
+        .onAppear {
+            if observable == nil {
+                let vm = EmergencySettingsViewModel(userDataRepository: appEnv.container.userDataRepository)
+                observable = EmergencySettingsObservable(viewModel: vm)
+            }
+        }
+    }
+}
 
-                ScrollView {
-                    VStack(alignment: .leading, spacing: QRAlarmSpace.medium) {
-                        Text("If you forget your code and an alarm rings you can use the emergency task to disable the alarm.\n\nYou can adjust emergency task difficulty by changing the following settings and preview how it will look:")
-                            .font(.system(size: 14))
-                            .foregroundColor(QRAlarmColors.nobel)
+public struct EmergencySettingsContentView: View {
+    public let state: EmergencySettingsScreenState
+    public let onBack: () -> Void
+    public let onPreviewEmergencyTask: () -> Void
+    public let onSliderRangeSelected: (Int) -> Void
+    public let onRequiredMatchesSelected: (Int) -> Void
+    public let onDisableRepeatingChanged: (Bool) -> Void
 
-                        VStack(alignment: .leading, spacing: QRAlarmSpace.small) {
-                            Text("Slider range:")
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundColor(QRAlarmColors.gold)
+    public var body: some View {
+        VStack(spacing: 0) {
+            TopBarView(title: "Emergency task", leadingAction: onBack)
 
-                            ForEach(Array(state.availableSliderRanges.enumerated()), id: \.offset) { idx, range in
-                                let selected = idx == state.selectedSliderRangeIndex
+            ScrollView {
+                VStack(alignment: .leading, spacing: QRAlarmSpace.medium) {
+                    Text("If you forget your code and an alarm rings you can use the emergency task to disable the alarm.\n\nYou can adjust emergency task difficulty by changing the following settings and preview how it will look:")
+                        .font(.system(size: 14))
+                        .foregroundColor(QRAlarmColors.nobel)
+
+                    VStack(alignment: .leading, spacing: QRAlarmSpace.small) {
+                        Text("Slider range:")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(QRAlarmColors.gold)
+
+                        ForEach(Array(state.availableSliderRanges.enumerated()), id: \.offset) { idx, range in
+                            let selected = idx == state.selectedSliderRangeIndex
+                            Button {
+                                onSliderRangeSelected(idx)
+                            } label: {
+                                HStack {
+                                    Text("0 to \(range.upperBound)")
+                                        .font(.system(size: 15, weight: selected ? .bold : .regular))
+                                        .foregroundColor(.white)
+                                    Spacer()
+                                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                        .foregroundColor(selected ? QRAlarmColors.gold : QRAlarmColors.nobel)
+                                }
+                                .padding(.vertical, 8)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .qrAlarmCard(theme: .default)
+
+                    VStack(alignment: .leading, spacing: QRAlarmSpace.small) {
+                        Text("Required matches:")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(QRAlarmColors.gold)
+
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 70))], spacing: 8) {
+                            ForEach(Array(state.availableRequiredMatches.enumerated()), id: \.offset) { idx, count in
+                                let selected = idx == state.selectedRequiredMatchesIndex
                                 Button {
-                                    viewModel?.onEvent(.sliderRangeSelected(index: idx))
+                                    onRequiredMatchesSelected(idx)
                                 } label: {
-                                    HStack {
-                                        Text("0 to \(range.upperBound)")
-                                            .font(.system(size: 15, weight: selected ? .bold : .regular))
-                                            .foregroundColor(.white)
-                                        Spacer()
-                                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                                            .foregroundColor(selected ? QRAlarmColors.gold : QRAlarmColors.nobel)
-                                    }
-                                    .padding(.vertical, 8)
-                                    .contentShape(Rectangle())
+                                    Text("\(count)")
+                                        .font(.system(size: 14, weight: .bold))
+                                        .foregroundColor(selected ? .black : .white)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 10)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 10)
+                                                .fill(selected ? QRAlarmColors.gold : Color.white.opacity(0.12))
+                                        )
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
-                        .qrAlarmCard(theme: appEnv.theme)
-
-                        VStack(alignment: .leading, spacing: QRAlarmSpace.small) {
-                            Text("Required matches:")
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundColor(QRAlarmColors.gold)
-
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 70))], spacing: 8) {
-                                ForEach(Array(state.availableRequiredMatches.enumerated()), id: \.offset) { idx, count in
-                                    let selected = idx == state.selectedRequiredMatchesIndex
-                                    Button {
-                                        viewModel?.onEvent(.requiredMatchesSelected(index: idx))
-                                    } label: {
-                                        Text("\(count)")
-                                            .font(.system(size: 14, weight: .bold))
-                                            .foregroundColor(selected ? .black : .white)
-                                            .frame(maxWidth: .infinity)
-                                            .padding(.vertical, 10)
-                                            .background(
-                                                RoundedRectangle(cornerRadius: 10)
-                                                    .fill(selected ? QRAlarmColors.gold : Color.white.opacity(0.12))
-                                            )
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                        }
-                        .qrAlarmCard(theme: appEnv.theme)
-
-                        VStack(spacing: 0) {
-                            ToggleSettingRow(
-                                title: "Disable repeating alarms",
-                                subtitle: "Finishing emergency task will disable the alarm if it is repeating.",
-                                isChecked: state.isDisableRepeatingAlarmsEnabled,
-                                onToggle: { enabled in
-                                    viewModel?.onEvent(.disableRepeatingAlarmsEnabledChanged(isEnabled: enabled))
-                                }
-                            )
-                            .accessibilityIdentifier("emergency_disable_repeating_toggle")
-                        }
-                        .qrAlarmCard(theme: appEnv.theme)
-
-                        Button("Preview emergency task") {
-                            onPreviewEmergencyTask()
-                        }
-                        .qrAlarmPrimaryButtonStyle()
-                        .accessibilityIdentifier("emergency_preview_button")
-
-                        Spacer().frame(height: 24)
                     }
-                    .padding(QRAlarmSpace.medium)
+                    .qrAlarmCard(theme: .default)
+
+                    VStack(spacing: 0) {
+                        ToggleSettingRow(
+                            title: "Disable repeating alarms",
+                            subtitle: "Finishing emergency task will disable the alarm if it is repeating.",
+                            isChecked: state.isDisableRepeatingAlarmsEnabled,
+                            onToggle: onDisableRepeatingChanged
+                        )
+                        .accessibilityIdentifier("emergency_disable_repeating_toggle")
+                    }
+                    .qrAlarmCard(theme: .default)
+
+                    Button("Preview emergency task") {
+                        onPreviewEmergencyTask()
+                    }
+                    .qrAlarmPrimaryButtonStyle()
+                    .accessibilityIdentifier("emergency_preview_button")
+
+                    Spacer().frame(height: 24)
                 }
-            }
-        }
-        .onAppear {
-            if viewModel == nil {
-                let vm = EmergencySettingsViewModel(userDataRepository: appEnv.container.userDataRepository)
-                self.viewModel = vm
-                self.state = vm.state
+                .padding(QRAlarmSpace.medium)
             }
         }
     }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import SwiftUI
+import Combine
 import UIKit
 import UniformTypeIdentifiers
 import QRAlarmCore
@@ -498,23 +499,40 @@ public struct DocumentAudioPicker: UIViewControllerRepresentable {
 
 // MARK: - Advanced Alarm Settings Screen
 
+public final class AdvancedAlarmSettingsObservable: ObservableObject {
+    public let viewModel: AdvancedAlarmSettingsViewModel
+    @Published public var state: AdvancedAlarmSettingsState
+    private var cancellables = Set<AnyCancellable>()
+
+    public init(viewModel: AdvancedAlarmSettingsViewModel) {
+        self.viewModel = viewModel
+        self.state = viewModel.state
+        viewModel.uiStateBox.publisher
+            .sink { [weak self] _ in
+                self?.state = viewModel.state
+            }
+            .store(in: &cancellables)
+    }
+}
+
 public struct AdvancedAlarmSettingsView: View {
     private let draftHandle: AlarmDraftHandle
     private let theme: Theme
     public let onBack: () -> Void
 
-    @State private var viewModel: AdvancedAlarmSettingsViewModel?
-    @State private var state: AdvancedAlarmSettingsState?
+    @StateObject private var observable: AdvancedAlarmSettingsObservable
 
     public init(draftHandle: AlarmDraftHandle, theme: Theme, onBack: @escaping () -> Void) {
         self.draftHandle = draftHandle
         self.theme = theme
         self.onBack = onBack
+        let vm = AdvancedAlarmSettingsViewModel(alarmDraftHandle: draftHandle)
+        self._observable = StateObject(wrappedValue: AdvancedAlarmSettingsObservable(viewModel: vm))
     }
 
     public var body: some View {
-        let vm = resolvedViewModel
-        let currentDraft = vm.state.draft
+        let vm = observable.viewModel
+        let currentDraft = observable.state.draft
 
         ZStack {
             QRAlarmGradientBackground(theme: theme)
@@ -615,21 +633,6 @@ public struct AdvancedAlarmSettingsView: View {
                 )
             }
         }
-        .onAppear {
-            if let existing = viewModel {
-                state = existing.state
-            } else {
-                let vm = AdvancedAlarmSettingsViewModel(alarmDraftHandle: draftHandle)
-                self.viewModel = vm
-                self.state = vm.state
-            }
-        }
-    }
-
-    private var resolvedViewModel: AdvancedAlarmSettingsViewModel {
-        if let vm = viewModel { return vm }
-        let vm = AdvancedAlarmSettingsViewModel(alarmDraftHandle: draftHandle)
-        return vm
     }
 }
 
