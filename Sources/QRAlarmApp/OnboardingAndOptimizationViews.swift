@@ -29,6 +29,8 @@ public struct OnboardingView: View {
 
     @State private var currentPage: Int = 0
     @State private var permissionsViewModel: PermissionsViewModel?
+    @State private var areAllRequiredPermissionsHandled: Bool = false
+    @State private var cancellables = Set<AnyCancellable>()
 
     public init(onFinished: @escaping () -> Void) {
         self.onFinished = onFinished
@@ -81,7 +83,7 @@ public struct OnboardingView: View {
                 .padding(.vertical, QRAlarmSpace.medium)
 
                 let page = OnboardingPage(rawValue: currentPage) ?? .welcome
-                let isLetsGoDisabled = page == .permissions && !(permissionsViewModel?.state.areAllRequiredPermissionsHandled ?? false)
+                let isLetsGoDisabled = page == .permissions && !areAllRequiredPermissionsHandled
 
                 Button(page.buttonTitle) {
                     if page == .permissions {
@@ -123,11 +125,18 @@ public struct OnboardingView: View {
 
     private func ensurePermissionsViewModel() {
         if permissionsViewModel == nil {
-            permissionsViewModel = PermissionsViewModel(
+            let vm = PermissionsViewModel(
                 alarmScheduler: appEnv.container.alarmScheduler,
                 userDataRepository: appEnv.container.userDataRepository,
                 checkBackgroundWorkPermission: { true }
             )
+            self.permissionsViewModel = vm
+            self.areAllRequiredPermissionsHandled = vm.state.areAllRequiredPermissionsHandled
+            vm.stateBox.publisher
+                .sink { [self] newState in
+                    self.areAllRequiredPermissionsHandled = newState.areAllRequiredPermissionsHandled
+                }
+                .store(in: &cancellables)
         }
     }
 }
@@ -433,6 +442,14 @@ public struct PermissionsPageView: View {
     }
 
     private func requestCameraPermission() {
+        let isUITest = ProcessInfo.processInfo.arguments.contains("-uitest")
+        if isUITest {
+            viewModelBox.viewModel.onEvent(.permissionsUpdated(
+                cameraPermissionGranted: true,
+                notificationsPermissionGranted: viewModelBox.state.notificationsPermissionGranted
+            ))
+            return
+        }
         AVCaptureDevice.requestAccess(for: .video) { granted in
             DispatchQueue.main.async {
                 viewModelBox.viewModel.onEvent(.permissionsUpdated(
@@ -444,6 +461,14 @@ public struct PermissionsPageView: View {
     }
 
     private func requestNotificationPermission() {
+        let isUITest = ProcessInfo.processInfo.arguments.contains("-uitest")
+        if isUITest {
+            viewModelBox.viewModel.onEvent(.permissionsUpdated(
+                cameraPermissionGranted: viewModelBox.state.cameraPermissionGranted,
+                notificationsPermissionGranted: true
+            ))
+            return
+        }
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
             DispatchQueue.main.async {
                 viewModelBox.viewModel.onEvent(.permissionsUpdated(

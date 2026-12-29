@@ -22,6 +22,8 @@ public struct MenuView: View {
         case qralarmPro
         case rate
         case support
+
+        var id: String { rawValue }
     }
 
     public var body: some View {

@@ -54,21 +54,24 @@ final class CoordinatorAndIntegrationTests: XCTestCase {
     }
 
     func testNotificationPayloadParsingAndFormatter() {
+        let openInfo: [AnyHashable: Any] = ["alarmId": Int64(12), "isSnoozeAlarm": true]
         let parsedOpen = AlarmNotificationPayloadParser.parse(
             actionIdentifier: UNNotificationDefaultActionIdentifier,
-            userInfo: ["alarmId": Int64(12), "isSnoozeAlarm": true]
+            userInfo: openInfo
         )
         XCTAssertEqual(parsedOpen, .openAlarm(alarmId: 12, isSnoozeAlarm: true))
 
+        let stopInfo: [AnyHashable: Any] = ["alarmId": 12, "isSnoozeAlarm": false]
         let parsedStop = AlarmNotificationPayloadParser.parse(
             actionIdentifier: AlarmNotificationPayloadParser.stopActionIdentifier,
-            userInfo: ["alarmId": 12, "isSnoozeAlarm": false]
+            userInfo: stopInfo
         )
         XCTAssertEqual(parsedStop, .stopAlarm(alarmId: 12, isSnoozeAlarm: false))
 
+        let snoozeInfo: [AnyHashable: Any] = ["alarmId": NSNumber(value: 15)]
         let parsedSnooze = AlarmNotificationPayloadParser.parse(
             actionIdentifier: AlarmNotificationPayloadParser.snoozeActionIdentifier,
-            userInfo: ["alarmId": NSNumber(value: 15)]
+            userInfo: snoozeInfo
         )
         XCTAssertEqual(parsedSnooze, .snoozeAlarm(alarmId: 15))
 

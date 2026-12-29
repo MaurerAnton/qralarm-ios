@@ -24,24 +24,24 @@ final class QRAlarmUITests: XCTestCase {
 
         // Page 1 -> Page 2 (Oversleeping)
         app.buttons["onboarding_primary_button"].tap()
-        XCTAssertTrue(app.otherElements["onboarding_oversleeping_page"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Sounds familiar?"].waitForExistence(timeout: 5))
 
         // Page 2 -> Page 3 (How It Works)
         app.buttons["onboarding_primary_button"].tap()
-        XCTAssertTrue(app.otherElements["onboarding_how_it_works_page"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["3. Scan in the morning"].waitForExistence(timeout: 5))
 
         // Back button returns to Oversleeping page
         XCTAssertTrue(app.buttons["onboarding_back_button"].exists)
         app.buttons["onboarding_back_button"].tap()
-        XCTAssertTrue(app.otherElements["onboarding_oversleeping_page"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Sounds familiar?"].waitForExistence(timeout: 5))
 
         // Continue to Page 3 -> Page 4 -> Page 5 (Permissions)
         app.buttons["onboarding_primary_button"].tap()
-        XCTAssertTrue(app.otherElements["onboarding_how_it_works_page"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["3. Scan in the morning"].waitForExistence(timeout: 5))
         app.buttons["onboarding_primary_button"].tap()
-        XCTAssertTrue(app.otherElements["onboarding_social_proof_page"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Thousands of mornings, changed."].waitForExistence(timeout: 5))
         app.buttons["onboarding_primary_button"].tap()
-        XCTAssertTrue(app.otherElements["onboarding_permissions_page"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Almost ready."].waitForExistence(timeout: 5))
 
         // Interact with camera & notifications permissions to unlock Let's go!
         app.buttons["permission_allow_camera"].tap()
@@ -100,8 +100,7 @@ final class QRAlarmUITests: XCTestCase {
 
         // Back on Home, alarm card exists
         XCTAssertTrue(app.buttons["home_add_alarm_button"].waitForExistence(timeout: 10))
-        let card = app.otherElements["alarm_card_1"]
-        XCTAssertTrue(card.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.switches["alarm_toggle_1"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts["Morning Standup"].exists)
 
         // Toggle skip next alarm
@@ -112,7 +111,7 @@ final class QRAlarmUITests: XCTestCase {
 
         // Copy alarm
         app.buttons["alarm_copy_1"].tap()
-        XCTAssertTrue(app.otherElements["alarm_card_2"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.switches["alarm_toggle_2"].waitForExistence(timeout: 5))
 
         // Disable alarm 2
         app.switches["alarm_toggle_2"].tap()
@@ -122,7 +121,7 @@ final class QRAlarmUITests: XCTestCase {
         app.buttons["alarm_delete_2"].tap()
         XCTAssertTrue(app.buttons["dialog_positive_button"].waitForExistence(timeout: 5))
         app.buttons["dialog_positive_button"].tap()
-        XCTAssertFalse(app.otherElements["alarm_card_2"].exists)
+        XCTAssertFalse(app.switches["alarm_toggle_2"].exists)
     }
 
     func testMenuSettingsBackupCodesEmergencyAndTheme() {
